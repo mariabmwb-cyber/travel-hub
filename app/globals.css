@@ -24,3 +24,40 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+.booking-review-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: calc(100vw - 32px);
+  max-width: 880px;
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #f8faf7;
+  color: #171717;
+  font: 14px/1.5 Arial, Helvetica, sans-serif;
+  box-shadow: 0 24px 80px #0005;
+}
+.booking-review-dialog::backdrop { background: #0008; }
+.booking-review-form { display: flex; flex-direction: column; max-height: inherit; margin: 0; }
+.booking-review-header, .booking-review-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-shrink: 0; padding: 16px 20px; background: white; }
+.booking-review-header { border-bottom: 1px solid #dce3dc; }
+.booking-review-footer { border-top: 1px solid #dce3dc; }
+.booking-review-body { overflow-y: auto; overscroll-behavior: contain; min-height: 0; padding: 20px; }
+.booking-review-dialog fieldset, .booking-review-dialog label { min-width: 0; }
+.booking-review-dialog label { display: block; }
+.booking-review-dialog input:not([type="checkbox"]), .booking-review-dialog select { display: block; width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
+.booking-review-dialog input[type="checkbox"] { flex: 0 0 auto; margin-top: 3px; }
+.booking-review-dialog label:has(input[type="checkbox"]) { display: flex; }
+.review-flight-basics, .review-endpoints { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+@media (min-width: 700px) { .review-flight-basics, .review-endpoints { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 639px) {
+  .booking-review-dialog { width: 100vw; max-width: none; height: 100dvh; max-height: 100dvh; border-radius: 0; }
+  .booking-review-form { height: 100%; }
+  .booking-review-header, .booking-review-footer { padding: 12px 16px; }
+  .booking-review-body { padding: 16px; }
+  .booking-review-footer { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+}

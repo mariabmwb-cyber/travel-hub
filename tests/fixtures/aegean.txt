@@ -1,0 +1,7 @@
+Aegean Airlines booking confirmation
+Booking reference: XYZ987
+Flight: A3 601
+Departure airport: LHR
+Arrival airport: ATH
+Departure date and time: 2027-06-15 12:15+01:00
+Arrival date and time: 2027-06-15 17:50+03:00

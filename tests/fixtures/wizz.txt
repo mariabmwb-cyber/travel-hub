@@ -1,0 +1,12 @@
+Wizz Air itinerary
+Confirmation code: ABC123
+Flight number: W6 1234
+From: Budapest (BUD)
+To: London (LTN)
+Departure: 2027-05-12 10:30
+Arrival: 2027-05-12 12:00
+Flight number: W6 1235
+From: London (LTN)
+To: Budapest (BUD)
+Departure: 2027-05-19 13:00
+Arrival: 2027-05-19 16:30

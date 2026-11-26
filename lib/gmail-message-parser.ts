@@ -1,6 +1,4 @@
 
-import "server-only";
-
 import * as cheerio from "cheerio";
 import type { gmail_v1 } from "googleapis";
 
@@ -54,7 +52,7 @@ export function extractGmailText(
   const plain = plainText.join("\n\n").trim();
 
   // Some airlines send HTML inside the text/plain part.
-  if (/^\s*(<!doctype html|<html\b)/i.test(plain)) {
+  if (/^\s*(<!doctype html|<(?:html|table|div)\b)/i.test(plain)) {
     return htmlToText(plain);
   }
 

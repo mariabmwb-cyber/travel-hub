@@ -2,6 +2,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { flightDisplayParts, resolveFlightTime } from '../lib/flight-times';
 import { supabase } from "../lib/supabase";
 import GmailConnectButton from "./components/GmailConnectButton";
 import GmailConnectionHandler from "./components/GmailConnectionHandler";
@@ -184,6 +186,9 @@ function createTimelineItems(
   }));
 
 const bookingItems: TimelineItem[] = bookings.map((booking) => {
+  const airportFlight = booking.source_type === 'gmail' && booking.booking_type === 'flight';
+  const localDeparture = airportFlight ? flightDisplayParts(booking.start_at, booking.departure_location) : null;
+  const localArrival = airportFlight ? flightDisplayParts(booking.end_at, booking.arrival_location) : null;
   const startDate = booking.start_at
     ? new Date(booking.start_at)
     : null;
@@ -202,13 +207,13 @@ const bookingItems: TimelineItem[] = bookings.map((booking) => {
     id: booking.id,
     kind: "booking",
     title: booking.title,
-    date: startDate ? formatDate(startDate) : null,
+    date: localDeparture?.date ?? (startDate ? formatDate(startDate) : null),
     checkoutDate:
       booking.booking_type === "hotel" && endDate
         ? formatDate(endDate)
         : null,
-    startTime: startDate ? formatTime(startDate) : null,
-    endTime: endDate ? formatTime(endDate) : null,
+    startTime: localDeparture?.time ?? (startDate ? formatTime(startDate) : null),
+    endTime: localArrival?.time ?? (endDate ? formatTime(endDate) : null),
     location: booking.location,
     notes: booking.notes,
     url: booking.source_url,
@@ -237,8 +242,10 @@ const bookingItems: TimelineItem[] = bookings.map((booking) => {
 }
 
 export default function Home() {
+  const router = useRouter();
   const [trips, setTrips] = useState<Trip[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
+  const [bookingRefresh, setBookingRefresh] = useState(0);
   const [isLoadingBookings, setIsLoadingBookings] = useState(false);
   const [tripEvents, setTripEvents] = useState<TripEvent[]>([]);
   const [isLoadingEvents, setIsLoadingEvents] = useState(false);
@@ -320,7 +327,7 @@ const groupedEvents = useMemo(() => {
       await supabase.auth.getSession();
 
     if (sessionError || !sessionData.session) {
-      window.location.href = "/login";
+      router.push("/login");
       return;
     }
 
@@ -362,7 +369,7 @@ console.log("Trips loaded from Supabase:", data);
   }
 
   loadTrips();
-}, []);
+}, [router]);
 
 useEffect(() => {
   async function loadBookings() {
@@ -390,7 +397,7 @@ useEffect(() => {
   }
 
   loadBookings();
-}, [selectedTrip?.id]);
+}, [selectedTrip?.id, bookingRefresh]);
 
 
 useEffect(() => {
@@ -483,7 +490,7 @@ async function saveTrip() {
 
   if (sessionError || !sessionData.session) {
     alert("Please sign in again.");
-    window.location.href = "/login";
+    router.push("/login");
     return;
   }
 
@@ -576,7 +583,7 @@ async function updateEssentialStatus(
 
   if (sessionError || !sessionData.session) {
     alert("Please sign in again.");
-    window.location.href = "/login";
+    router.push("/login");
     return;
   }
 
@@ -621,7 +628,7 @@ async function deleteTrip(trip: Trip) {
 
   if (!userId) {
     alert("Please sign in again.");
-    window.location.href = "/login";
+    router.push("/login");
     return;
   }
 
@@ -654,6 +661,9 @@ function toLocalDateTimeInput(value: string): string {
 
 
 function startEditBooking(booking: Booking) {
+  const airportFlight = booking.source_type === 'gmail' && booking.booking_type === 'flight';
+  const departure = airportFlight ? flightDisplayParts(booking.start_at, booking.departure_location) : null;
+  const arrival = airportFlight ? flightDisplayParts(booking.end_at, booking.arrival_location) : null;
   setBookingForm({
     booking_type: booking.booking_type,
     title: booking.title,
@@ -661,10 +671,10 @@ function startEditBooking(booking: Booking) {
     confirmation_number: booking.confirmation_number ?? "",
     status: booking.status,
     start_at: booking.start_at
-  ? toLocalDateTimeInput(booking.start_at)
+  ? departure ? `${departure.date}T${departure.time}` : toLocalDateTimeInput(booking.start_at)
   : "",
 end_at: booking.end_at
-  ? toLocalDateTimeInput(booking.end_at)
+  ? arrival ? `${arrival.date}T${arrival.time}` : toLocalDateTimeInput(booking.end_at)
   : "",
     location: booking.location ?? "",
     departure_location: booking.departure_location ?? "",
@@ -718,7 +728,7 @@ async function saveTripEvent() {
 
     if (sessionError || !sessionData.session) {
       alert("Please sign in again.");
-      window.location.href = "/login";
+      router.push("/login");
       return;
     }
 
@@ -852,10 +862,17 @@ async function deleteTripEvent(eventId: string) {
     return;
   }
 
+  const airportFlightEdit = bookingForm.booking_type === 'flight' && bookings.some(booking => booking.id === editingBookingId && booking.source_type === 'gmail');
+  const departure = airportFlightEdit ? resolveFlightTime(bookingForm.start_at || null, bookingForm.departure_location) : null;
+  const arrival = airportFlightEdit ? resolveFlightTime(bookingForm.end_at || null, bookingForm.arrival_location) : null;
+  if (airportFlightEdit && ((bookingForm.start_at && !departure?.utc) || (bookingForm.end_at && !arrival?.utc))) {
+    alert(`Cannot resolve airport local time: ${[bookingForm.start_at && departure?.reason, bookingForm.end_at && arrival?.reason].filter(Boolean).join('; ')}`);
+    return;
+  }
   if (
     bookingForm.start_at &&
     bookingForm.end_at &&
-    bookingForm.end_at < bookingForm.start_at
+    (airportFlightEdit ? arrival!.utc! < departure!.utc! : bookingForm.end_at < bookingForm.start_at)
   ) {
     alert("End date must be after start date.");
     return;
@@ -869,7 +886,7 @@ async function deleteTripEvent(eventId: string) {
 
     if (sessionError || !sessionData.session) {
       alert("Please sign in again.");
-      window.location.href = "/login";
+      router.push("/login");
       return;
     }
 
@@ -882,10 +899,10 @@ async function deleteTripEvent(eventId: string) {
       confirmation_number:
         bookingForm.confirmation_number.trim() || null,
       status: bookingForm.status,
-      start_at: bookingForm.start_at
+      start_at: airportFlightEdit ? departure?.utc ?? null : bookingForm.start_at
         ? new Date(bookingForm.start_at).toISOString()
         : null,
-      end_at: bookingForm.end_at
+      end_at: airportFlightEdit ? arrival?.utc ?? null : bookingForm.end_at
         ? new Date(bookingForm.end_at).toISOString()
         : null,
       location: bookingForm.location.trim() || null,
@@ -991,7 +1008,7 @@ async function deleteBooking(booking: Booking) {
 
   if (sessionError || !sessionData.session) {
     alert("Please sign in again.");
-    window.location.href = "/login";
+    router.push("/login");
     return;
   }
 
@@ -1055,7 +1072,7 @@ return (
           <div className="mt-5">
           <GmailConnectButton />
           <GmailConnectionHandler />
-          <GmailBookingSearch />
+          <GmailBookingSearch trips={trips.map((trip) => ({ id: trip.id, destination: trip.destination, dates: trip.dates }))} onImported={() => setBookingRefresh((current) => current + 1)} />
           </div>
 
           <div className="mt-auto rounded-2xl bg-[#f7f7f4] p-4">
@@ -1323,7 +1340,7 @@ return (
                     <span>{booking.title}</span>
                     {booking.start_at && (
                       <span>
-                        · {new Date(booking.start_at).toLocaleString()}
+                        · {booking.source_type === "gmail" && booking.booking_type === "flight" && flightDisplayParts(booking.start_at, booking.departure_location) ? `${flightDisplayParts(booking.start_at, booking.departure_location)!.date} ${flightDisplayParts(booking.start_at, booking.departure_location)!.time} (departure airport local)` : new Date(booking.start_at).toLocaleString()}
                       </span>
                     )}
                     <span>· {booking.status}</span>

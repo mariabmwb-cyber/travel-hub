@@ -39,3 +39,12 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Local, redacted Gmail diagnostics (never commit real-email fixtures).
+/.local/gmail-fixtures/
+*.gmail-diagnostic.json
+*.gmail-diagnostic.json.*
+
+# Local backup bundles may contain environment files or private travel data.
+/travel-hub*.zip
+/.local/ui-check/

@@ -13,9 +13,11 @@ export default function GmailConnectionHandler() {
     const gmailError = params.get("gmail_error");
 
     if (gmailError) {
-      setMessage(`Gmail connection error: ${gmailError}`);
-      window.history.replaceState({}, "", window.location.pathname);
-      return;
+      const timer = window.setTimeout(() => {
+        setMessage(`Gmail connection error: ${gmailError}`);
+        window.history.replaceState({}, "", window.location.pathname);
+      }, 0);
+      return () => window.clearTimeout(timer);
     }
 
     if (!pendingId) return;
