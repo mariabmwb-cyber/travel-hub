@@ -1,10 +1,17 @@
-# Travel Hub v0.3.0 — Trip-centered Travel Organizer
+# Travel Hub v0.3.1 — Trip-centered Travel Organizer
 
 Travel Hub is a Next.js/TypeScript travel organizer backed by Supabase Auth and
 Postgres. This release adds a trip-centered workspace and Gmail-linked accommodation,
 activity/event and ground transport imports, building on the v0.2.0 flight integration.
 
 ## Security baseline
+
+v0.3.1 hardens Gmail callback, connection confirmation and token-refresh/read error
+logging. Only fixed operation labels, numeric HTTP status and allowlisted error codes
+are logged; provider objects, messages, request configurations and credentials are omitted.
+OAuth behavior and stored data are unchanged. The consolidated read-only
+[pre-deployment preflight](supabase/pre-deployment-preflight.sql) inspects schema, RLS,
+indexes and aggregate integrity counts without exposing mailbox or credential data.
 
 Next.js and eslint-config-next are pinned to 16.4.5, the minimum patched release
 for the [November 2026 Next.js advisories](https://github.com/vercel/next.js/releases/tag/v16.4.5).

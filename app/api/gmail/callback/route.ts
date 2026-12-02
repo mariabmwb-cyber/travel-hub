@@ -5,6 +5,7 @@ import { verifyOAuthState } from "../../../../lib/gmail-oauth-state";
 import { google } from "googleapis";
 import { supabaseAdmin } from "../../../../lib/supabase-admin";
 import { encryptGmailToken } from "../../../../lib/gmail-encryption";
+import { logGmailError } from "../../../../lib/gmail-safe-log";
 
 
 export async function GET(request: NextRequest) {
@@ -146,7 +147,7 @@ const { data: pendingConnection, error: saveError } =
 
 
 if (saveError) {
-  console.error("Failed to save pending Gmail connection:", saveError);
+  logGmailError('pending_save', saveError);
   return finishOAuth("pending_save_failed");
 }
 
@@ -169,7 +170,7 @@ return response;
 
 
 } catch (error) {
-  console.error("Google OAuth token exchange failed:", error);
+  logGmailError('oauth_callback', error);
   return finishOAuth("token_exchange_failed");
 }
 

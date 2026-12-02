@@ -10,15 +10,15 @@ const { importReviewedBooking, emptySegment } = require('../lib/gmail-booking-re
 const { classifyEmail } = require('../lib/gmail-classification.ts');
 const payload = (text, subject = 'Unfamiliar confirmation') => ({ mimeType: 'text/plain', headers: [{ name: 'From', value: 'synthetic@example.invalid' }, { name: 'Subject', value: subject }, { name: 'Date', value: '2027-01-01' }], body: { data: Buffer.from(text).toString('base64url') } });
 
-function routeHarness() {
-  const state = { lists: [], gets: [], connectionUsers: [] };
+function routeHarness(readError) {
+  const state = { lists: [], gets: [], connectionUsers: [], logs: [] };
   const compiled = { exports: {} };
   const code = ts.transpileModule(fs.readFileSync(`${__dirname}/../app/api/gmail/messages/route.ts`, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
   const dependencies = name => {
     if (name === 'server-only') return {};
     if (name === 'next/server') return { NextResponse: Response };
     if (name === 'googleapis') return { google: { auth: { OAuth2: class { setCredentials() {} } }, gmail: () => ({ users: { messages: {
-      list: async parameters => { state.lists.push(parameters); return { data: parameters.pageToken ? { messages: [{ id: 'abc3', threadId: 'def3' }] } : { messages: [{ id: 'abc1', threadId: 'def1' }, { id: 'abc2', threadId: 'def2' }], nextPageToken: 'synthetic-next' } }; },
+      list: async parameters => { if (readError) throw readError; state.lists.push(parameters); return { data: parameters.pageToken ? { messages: [{ id: 'abc3', threadId: 'def3' }] } : { messages: [{ id: 'abc1', threadId: 'def1' }, { id: 'abc2', threadId: 'def2' }], nextPageToken: 'synthetic-next' } }; },
       get: async parameters => { state.gets.push(parameters); return { data: { id: parameters.id, threadId: 'def1', internalDate: '1830297600000', snippet: 'Synthetic preview only.', payload: parameters.id === 'abc2' ? payload('Car rental offers. Save on your next rental.', 'Car rental offers') : payload('Private original body not returned. No itinerary fields.') } }; },
     } } }) } };
     if (name.endsWith('/supabase-server')) return { getAuthenticatedUser: async token => token === 'invalid' ? null : { id: token } };
@@ -27,6 +27,7 @@ function routeHarness() {
     if (name.endsWith('/booking-dates')) return { findBookingDates: () => [] };
     if (name.endsWith('/gmail-search')) return require('../lib/gmail-search.ts');
     if (name.endsWith('/gmail-message-assistance')) return { gmailMessageAssistance };
+    if (name.endsWith('/gmail-safe-log')) return { logGmailError: (operation, error) => state.logs.push({ operation, ...require('../lib/gmail-safe-log.ts').gmailErrorDiagnostic(error) }) };
     if (name.endsWith('/itinerary-booking')) return require('../lib/itinerary-booking.ts');
     if (name.endsWith('/itinerary-import')) return require('../lib/itinerary-import.ts');
     throw new Error('Unexpected route dependency');
@@ -35,6 +36,15 @@ function routeHarness() {
   const request = (body, user = 'synthetic-user') => compiled.exports.POST(new Request('http://localhost/api/gmail/messages', { method: 'POST', headers: { Authorization: `Bearer ${user}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }));
   return { state, request };
 }
+test('Gmail refresh/read failures never log provider names, token data or request configuration', async () => {
+  const marker = 'SYNTHETIC-PRIVATE-REFRESH';
+  const error = Object.assign(new Error(marker), { name: marker, code: marker, response: { status: 401, data: { error: 'invalid_grant', refresh_token: marker } }, config: { headers: { Authorization: marker }, data: marker } });
+  const { state, request } = routeHarness(error); const response = await request({ q: 'Synthetic search' });
+  assert.equal(response.status, 500); assert.ok(!(await response.text()).includes(marker));
+  assert.deepEqual(state.logs, [{ operation: 'message_read', status: 401, code: 'invalid_grant' }]);
+  assert.ok(!JSON.stringify(state.logs).includes(marker));
+});
+
 test('native Gmail keywords and advanced operators are passed through, with bounds and no automatic clauses', () => {
   for (const query of ['Aegean', 'hotel Milan', 'Booking.com', 'HRS', 'SYNTHETIC-REFERENCE', 'from:example.invalid "Example Hotel"']) assert.equal(gmailKeywordQuery(new URLSearchParams({ q: query })), query);
   assert.equal(gmailKeywordQuery(new URLSearchParams()), null);

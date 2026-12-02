@@ -10,6 +10,7 @@ import { decryptGmailToken } from "../../../../lib/gmail-encryption";
 import { findBookingDates } from "../../../../lib/booking-dates";
 import { gmailKeywordQuery } from '@/lib/gmail-search';
 import { gmailMessageAssistance } from '@/lib/gmail-message-assistance';
+import { logGmailError } from '@/lib/gmail-safe-log';
 
 // Gmail message bodies are immutable. Bound this private, per-user cache and
 // discard it after five minutes; no email bodies are written to disk.
@@ -163,7 +164,7 @@ return {
 return NextResponse.json({ messages, diagnosticsAvailable: process.env.NODE_ENV === 'development' && ['localhost', '127.0.0.1', '[::1]'].includes(new URL(request.url).hostname), nextPageToken: result.data.nextPageToken ?? null }, { headers: { "Cache-Control": "private, no-store" } });
 
   } catch (error) {
-    console.error("Gmail reading failed", error instanceof Error ? error.name : "Unknown error");
+    logGmailError('message_read', error);
 
     return NextResponse.json(
       { error: "Failed to read Gmail messages" },

@@ -1,4 +1,22 @@
-# Travel Hub v0.3.0
+# Travel Hub releases
+
+## v0.3.1 — Gmail logging security hardening
+
+- Replace complete provider/database error logging in the Gmail callback and connection
+  confirmation routes with fixed operation names, numeric HTTP status and allowlisted codes.
+- Apply the same diagnostic boundary to Gmail message reading, including automatic token
+  refresh failures. Arbitrary error names, messages, stacks, headers, cookies, requests,
+  response bodies and credentials are never serialized by the logger.
+- Regression tests use synthetic secrets and real route adapters to verify redaction,
+  OAuth redirects/cookie cleanup, connection errors and successful pending handoff.
+- Add `supabase/pre-deployment-preflight.sql`, a consolidated read-only metadata and
+  aggregate-count report. It neither applies migrations nor returns personal record data.
+- No dependency updates, functionality changes, schema changes or data migrations.
+- Release validation: TypeScript, all 94 tests, full lint (zero errors, two existing
+  warnings), production build and dependency audit. Live Supabase preflight is left
+  for the owner to run; production deployment is not part of this patch.
+
+## v0.3.0
 
 ## Accepted milestone
 

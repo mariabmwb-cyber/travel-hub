@@ -2,6 +2,7 @@
 import { NextResponse } from "next/server";
 import { getAuthenticatedUser } from "../../../../lib/supabase-server";
 import { supabaseAdmin } from "../../../../lib/supabase-admin";
+import { logGmailError } from "../../../../lib/gmail-safe-log";
 
 export async function POST(request: Request) {
   const authorization = request.headers.get("authorization");
@@ -56,7 +57,7 @@ const { data: pending, error } = await supabaseAdmin
   .maybeSingle();
 
 if (error) {
-  console.error("Failed to verify pending Gmail connection:", error);
+  logGmailError('pending_verify', error);
 
   return NextResponse.json(
     { error: "Failed to verify Gmail connection" },
@@ -82,7 +83,7 @@ const { error: saveError } = await supabaseAdmin
   });
 
 if (saveError) {
-  console.error("Failed to save Gmail connection:", saveError);
+  logGmailError('connection_save', saveError);
 
   return NextResponse.json(
     { error: "Failed to save Gmail connection" },
@@ -97,7 +98,7 @@ const { error: deleteError } = await supabaseAdmin
   .eq("user_id", user.id);
 
 if (deleteError) {
-  console.error("Failed to delete pending connection:", deleteError);
+  logGmailError('pending_delete', deleteError);
 }
 
 return NextResponse.json({
