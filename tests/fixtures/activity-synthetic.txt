@@ -1,0 +1,10 @@
+Entirely synthetic event confirmation. No personal data.
+Event name: Example Evening Concert
+Event date: 2028-01-14
+Start time: 19:30
+End time: 22:00
+Venue: Example Concert Hall
+Address: 1 Example Avenue
+Total price: EUR 80.50
+Confirmation reference: SYNTHETIC-EVENT
+Seat/sector: Sector A, seat 12

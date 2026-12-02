@@ -4,17 +4,18 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../../lib/supabase";
 
-export default function GmailConnectionHandler() {
+export default function GmailConnectionHandler({ onStatus }: { onStatus?: (value: string) => void } = {}) {
   const [message, setMessage] = useState("");
 
   useEffect(() => {
+    const notify = onStatus ?? setMessage;
     const params = new URLSearchParams(window.location.search);
     const pendingId = params.get("gmail_pending");
     const gmailError = params.get("gmail_error");
 
     if (gmailError) {
       const timer = window.setTimeout(() => {
-        setMessage(`Gmail connection error: ${gmailError}`);
+        notify(`Gmail connection error: ${gmailError}`);
         window.history.replaceState({}, "", window.location.pathname);
       }, 0);
       return () => window.clearTimeout(timer);
@@ -47,9 +48,9 @@ export default function GmailConnectionHandler() {
           throw new Error(result.error || "Gmail connection failed.");
         }
 
-        setMessage(`Gmail connected: ${result.googleEmail}`);
+        notify(`Gmail connected: ${result.googleEmail}`);
       } catch (error) {
-        setMessage(
+        notify(
           error instanceof Error ? error.message : "Connection failed."
         );
       } finally {
@@ -58,7 +59,7 @@ export default function GmailConnectionHandler() {
     }
 
     confirmConnection();
-  }, []);
+  }, [onStatus]);
 
   if (!message) return null;
 

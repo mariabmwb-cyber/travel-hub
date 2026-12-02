@@ -2,6 +2,7 @@ import { flightDisplayParts } from './flight-times';
 import type { SegmentDraft, ParsingAssessment } from './gmail-booking-review';
 
 export type PersistedGmailBooking = {
+  booking_type?: string;
   source_item_id: string | null; source_url: string | null; notes?: string | null;
   start_at?: string | null; end_at?: string | null; departure_location?: string | null; arrival_location?: string | null;
   provider?: string | null; trip_id?: string | null;
@@ -52,8 +53,10 @@ export function segmentMatchesImport(segment: SegmentDraft, record: PersistedGma
 
 export type ImportStatus = { state: 'none' | 'partial' | 'complete' | 'unknown'; bookings: PersistedGmailBooking[]; remaining: ParsingAssessment['segments']; expectedIds: string[] };
 
+export function isFlightImport(row: PersistedGmailBooking): boolean { return row.booking_type ? row.booking_type === 'flight' : !/^(?:accommodation|activity|ground):/.test(row.source_item_id ?? ''); }
+
 export function bookingImportStatus(message: MessageSource, records: PersistedGmailBooking[], assessment?: ParsingAssessment): ImportStatus {
-  const bookings = recordsForMessage(message, records);
+  const bookings = recordsForMessage(message, records.filter(isFlightImport));
   const savedIds = new Set(bookings.map(record => record.source_item_id).filter((id): id is string => !!id));
   const expectedIds = [...new Set(bookings.flatMap(record => manifest(record)?.sourceIds ?? []))];
   // Match each record at most once, so repeated flight numbers on different dates

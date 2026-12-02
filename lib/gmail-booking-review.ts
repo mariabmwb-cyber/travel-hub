@@ -1,9 +1,10 @@
 import type { FlightBooking } from './flight-booking-parser';
 import { isBookingEmail, type EmailClassification } from './gmail-classification';
+import { canReviewSelectedEmail } from './gmail-search';
 import { resolveFlightTime } from './flight-times';
 import { bookingIdentity, legacyBookingIdentity } from './booking-identity';
 import { isGmailSourceDuplicate } from './gmail-import-error';
-import { bookingImportStatus, importManifest, recordsForMessage, segmentMatchesImport, type PersistedGmailBooking } from './gmail-import-status';
+import { bookingImportStatus, importManifest, recordsForMessage, segmentMatchesImport, isFlightImport, type PersistedGmailBooking } from './gmail-import-status';
 
 export class BookingReviewError extends Error {}
 
@@ -22,8 +23,8 @@ function splitTime(timestamp: string | null, clock?: string | null) {
   return { date: match?.[1] ?? '', clock: match?.[2] ?? (/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(clock ?? '') ? clock! : ''), offset: match?.[3] === 'Z' ? '+00:00' : match?.[3] ?? '' };
 }
 
-export function canReviewBooking(classification: EmailClassification, flights: FlightBooking[], cancelled = false): boolean {
-  return isBookingEmail(classification) && !cancelled && !flights.some(flight => flight.cancelled);
+export function canReviewBooking(classification: EmailClassification, flights: FlightBooking[], cancelled = false, selectedEmail = false): boolean {
+  return (selectedEmail ? canReviewSelectedEmail(classification, cancelled) : isBookingEmail(classification)) && !cancelled && !flights.some(flight => flight.cancelled);
 }
 
 export function buildParsingAssessment(flights: FlightBooking[], classification: EmailClassification, cancelled = false): ParsingAssessment {
@@ -78,19 +79,19 @@ export function validateReviewSegments(input: unknown): { flights: FlightBooking
   return { flights, errors };
 }
 
-export type ReviewedBookingRow = { user_id: string; trip_id: string; booking_type: 'flight'; title: string; provider: string | null; confirmation_number: string | null; status: 'confirmed'; start_at: string; end_at: string; departure_location: string; arrival_location: string; location: string; notes: string; source_type: 'gmail'; source_item_id: string; source_url: string };
+export type ReviewedBookingRow = { user_id: string; trip_id: string; booking_type: 'flight' | 'hotel' | 'other' | 'train' | 'bus' | 'transfer' | 'ferry' | 'car_rental'; title: string; provider: string | null; confirmation_number: string | null; status: 'confirmed'; start_at: string | null; end_at: string | null; departure_location: string | null; arrival_location: string | null; location: string | null; price?: number | null; currency?: string | null; accommodation_details?: import('./accommodation').AccommodationDetails; notes: string; source_type: 'gmail'; source_item_id: string; source_url: string };
 export type ReviewRepository = { ownsTrip: (tripId: string) => Promise<boolean>; existing: (keys: string[]) => Promise<string[]>; insert: (rows: ReviewedBookingRow[]) => Promise<{ code: string; message: string } | null>; forMessage?: () => Promise<PersistedGmailBooking[]> };
 
 // All rows are validated before one atomic INSERT. Known races re-read existing IDs
 // and retry only unsaved rows; arbitrary database errors are never called duplicates.
-export async function importReviewedBooking(repo: ReviewRepository, input: { userId: string; messageId: string; threadId?: string | null; tripId: string; segments: unknown; confirmed: boolean }, source: { classification: EmailClassification; flights: FlightBooking[]; cancelled: boolean }) {
+export async function importReviewedBooking(repo: ReviewRepository, input: { userId: string; messageId: string; threadId?: string | null; tripId: string; segments: unknown; confirmed: boolean }, source: { classification: EmailClassification; flights: FlightBooking[]; cancelled: boolean; selectedEmail?: boolean }) {
   if (!input.confirmed) throw new BookingReviewError('Confirm that you reviewed the booking before importing.');
-  if (!canReviewBooking(source.classification, source.flights, source.cancelled)) throw new BookingReviewError('This message cannot create bookings (cancellation, schedule change or non-booking message).');
+  if (!canReviewBooking(source.classification, source.flights, source.cancelled, source.selectedEmail)) throw new BookingReviewError('This message cannot create bookings (cancellation, schedule change or non-booking message).');
   const validated = validateReviewSegments(input.segments);
   if (validated.errors.length) throw new BookingReviewError(validated.errors.join(' '));
   if (!await repo.ownsTrip(input.tripId)) throw new BookingReviewError('Choose an existing trip belonging to your account.');
   const message = { id: input.messageId, threadId: input.threadId };
-  const persisted = recordsForMessage(message, await repo.forMessage?.() ?? []);
+  const persisted = recordsForMessage(message, (await repo.forMessage?.() ?? []).filter(isFlightImport));
   const status = bookingImportStatus(message, persisted, buildParsingAssessment(source.flights, source.classification));
   if (status.state === 'complete') return { imported: 0, existing: persisted.length, sourceIds: persisted.map(record => record.source_item_id!).filter(Boolean) };
   const rows = validated.flights.map(flight => {
@@ -116,7 +117,7 @@ export async function importReviewedBooking(repo: ReviewRepository, input: { use
     const existing = new Set(await repo.existing(rows.flatMap(row => [row.source_item_id, row.legacyId])));
     const pending = rows.filter(row => !persistedMatches.has(row.source_item_id) && !existing.has(row.source_item_id) && !existing.has(row.legacyId));
     if (!pending.length) return { imported, existing: rows.length - imported, sourceIds: allKeys };
-    const error = await repo.insert(pending.map(row => Object.fromEntries(Object.entries(row).filter(([key]) => key !== "legacyId")) as ReviewedBookingRow));
+    const error = await repo.insert(pending.map(row => Object.fromEntries(Object.entries(row).filter(([key]) => key !== "legacyId")) as unknown as ReviewedBookingRow));
     if (!error) { imported = pending.length; return { imported, existing: rows.length - imported, sourceIds: allKeys }; }
     if (!isGmailSourceDuplicate(error)) throw new BookingReviewError('The database rejected the import. No flight segments from this confirmation were saved.');
   }

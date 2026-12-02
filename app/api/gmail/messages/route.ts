@@ -7,15 +7,26 @@ import { google } from "googleapis";
 import { getAuthenticatedUser } from "../../../../lib/supabase-server";
 import { supabaseAdmin } from "../../../../lib/supabase-admin";
 import { decryptGmailToken } from "../../../../lib/gmail-encryption";
-import { extractGmailText } from "../../../../lib/gmail-message-parser";
 import { findBookingDates } from "../../../../lib/booking-dates";
-import { extractFlightBookings, isCancellation } from "@/lib/flight-booking-parser";
-import { classifyEmail, emailMetadataTypes } from "@/lib/gmail-classification";
-import { buildParsingAssessment } from '@/lib/gmail-booking-review';
+import { gmailKeywordQuery } from '@/lib/gmail-search';
+import { gmailMessageAssistance } from '@/lib/gmail-message-assistance';
 
 // Gmail message bodies are immutable. Bound this private, per-user cache and
 // discard it after five minutes; no email bodies are written to disk.
 const messageCache = new Map<string, { expires: number; message: import("googleapis").gmail_v1.Schema$Message }>();
+
+// Keep private search terms (including booking references) out of application URLs/logs.
+// Both entry points use the same authenticated reader and per-user message cache.
+export async function POST(request: Request) {
+  let body;
+  try { body = await request.json(); } catch { return NextResponse.json({ error: 'Invalid search request.' }, { status: 400 }); }
+  if (!body || typeof body.q !== 'string' || (body.pageToken !== undefined && typeof body.pageToken !== 'string')) return NextResponse.json({ error: 'Invalid search request.' }, { status: 400 });
+  const url = new URL(request.url);
+  url.search = '';
+  url.searchParams.set('q', body.q);
+  if (body.pageToken) url.searchParams.set('pageToken', body.pageToken);
+  return GET(new Request(url, { headers: request.headers }));
+}
 
 async function mapInBatches<T, R>(items: T[], read: (item: T) => Promise<R>): Promise<R[]> {
   const results: R[] = [];
@@ -26,6 +37,9 @@ async function mapInBatches<T, R>(items: T[], read: (item: T) => Promise<R>): Pr
 }
 
 export async function GET(request: Request) {
+  let keywordQuery: string | null;
+  try { keywordQuery = gmailKeywordQuery(new URL(request.url).searchParams); }
+  catch { return NextResponse.json({ error: 'Enter a Gmail search query of up to 1,000 characters.' }, { status: 400 }); }
   const authorization = request.headers.get("authorization");
 
   if (!authorization?.startsWith("Bearer ")) {
@@ -81,7 +95,7 @@ export async function GET(request: Request) {
     if (pageToken && pageToken.length > 2048) return NextResponse.json({ error: "Invalid page token" }, { status: 400 });
     const result = await gmail.users.messages.list({
       userId: "me",
-      q: "{category:travel subject:booking subject:confirmation subject:reservation subject:itinerary subject:cancellation subject:cancelled from:ryanair.com from:wizzair.com from:aegeanair.com}",
+      q: keywordQuery ?? '{category:travel subject:booking subject:confirmation subject:reservation subject:itinerary subject:cancellation subject:cancelled subject:reserva subject:confirmacion subject:confirmación subject:buchung subject:reservierung subject:hotel subject:accommodation ("check-in" "check-out") ("anreise" "abreise") ("entrada" "salida" "reserva") from:booking.com from:hrs.de from:hrs.com from:ryanair.com from:wizzair.com from:aegeanair.com}',
       pageToken,
       fields: "messages(id,threadId),nextPageToken",
       maxResults: 50,
@@ -96,7 +110,7 @@ const messages = await mapInBatches(
   userId: "me",
   id: message.id!,
   format: "full",
-  fields: "id,threadId,payload",
+  fields: "id,threadId,payload,snippet,internalDate",
 });
     if (!cached || cached.expires <= Date.now()) {
       for (const [key, entry] of messageCache) if (entry.expires <= Date.now()) messageCache.delete(key);
@@ -116,10 +130,8 @@ const messages = await mapInBatches(
     }
 
   
-const emailText = extractGmailText(details.data.payload);
-const flightBookings = extractFlightBookings(details.data.payload, { from: getHeader('From'), subject: getHeader('Subject') });
-const cancelled = isCancellation(`${getHeader("Subject")}\n${emailText}`);
-const classification = classifyEmail({ from: getHeader('From'), subject: getHeader('Subject'), body: emailText, flightCount: flightBookings.length, cancelled: cancelled || flightBookings.some(flight => flight.cancelled), metadataTypes: emailMetadataTypes(details.data.payload) });
+const assistance = gmailMessageAssistance(details.data.payload, { from: getHeader('From'), subject: getHeader('Subject') });
+const { text: emailText, flights: flightBookings, stays: accommodationBookings, cancelled, classification } = assistance;
 
 const dateCandidates = findBookingDates(
   `${getHeader("Subject")}\n${emailText}`
@@ -130,12 +142,18 @@ return {
   threadId: message.threadId,
   subject: getHeader("Subject"),
   from: getHeader("From"),
-  date: getHeader("Date"),
+  date: details.data.internalDate ? new Date(Number(details.data.internalDate)).toISOString() : getHeader("Date"),
+  snippet: keywordQuery ? (details.data.snippet ?? '').slice(0, 240) : undefined,
+  detectedKind: assistance.detectedKind,
+  reviewAllowed: assistance.reviewAllowed,
   dateCandidates: dateCandidates.slice(0, 10),
+  accommodationBookings,
+  itineraryDrafts: assistance.itineraryDrafts,
+  bookingKind: (assistance.detectedKind === 'flight' || assistance.detectedKind === 'accommodation' ? assistance.detectedKind : null) ?? (accommodationBookings.length || /hotel|accommodation|booking\.com|hrs\.|alojamiento|unterkunft/i.test(getHeader('From') + ' ' + getHeader('Subject')) ? 'accommodation' : 'flight'),
   flightBookings: flightBookings.map(flight => ({ ...flight, cancelled: flight.cancelled || cancelled || classification.kind === 'cancellation' })),
   cancelled: cancelled || classification.kind === 'cancellation',
   classification,
-  parsingAssessment: buildParsingAssessment(flightBookings, classification, cancelled),
+  parsingAssessment: assistance.parsingAssessment,
   marketing: classification.kind === 'promotion',
 };
 

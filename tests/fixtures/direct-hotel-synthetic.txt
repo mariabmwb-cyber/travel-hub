@@ -1,0 +1,12 @@
+Confirmación de reserva
+Nombre del hotel: Hotel Ejemplo Jardín
+Ciudad: Madrid
+Dirección: Calle Ejemplo 1
+Fecha de entrada: 15 de diciembre de 2028
+Fecha de salida: 18 de diciembre de 2028
+Hora de entrada: 14:30
+Número de reserva: SYNTHETIC-DIRECT
+Precio total: 360,00 EUR
+Cancelación gratuita: hasta 13 de diciembre de 2028
+Depósito: 60,00 EUR
+Precio por noche: 120,00 EUR

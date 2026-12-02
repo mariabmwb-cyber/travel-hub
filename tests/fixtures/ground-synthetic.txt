@@ -1,0 +1,13 @@
+Entirely synthetic train reservation. No personal data.
+Transport type: train
+Departure location: Milan Centrale
+Arrival location: Verona Porta Nuova
+Departure date: 2028-01-15
+Departure time: 09:00
+Arrival date: 2028-01-15
+Arrival time: 10:15
+Operator: Example Rail
+Service number: EX123
+Total price: EUR 34.00
+Confirmation reference: SYNTHETIC-RAIL
+Seat: Coach 2, seat 18

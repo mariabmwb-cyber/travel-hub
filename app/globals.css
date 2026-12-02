@@ -46,7 +46,7 @@ body {
 .booking-review-header, .booking-review-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-shrink: 0; padding: 16px 20px; background: white; }
 .booking-review-header { border-bottom: 1px solid #dce3dc; }
 .booking-review-footer { border-top: 1px solid #dce3dc; }
-.booking-review-body { overflow-y: auto; overscroll-behavior: contain; min-height: 0; padding: 20px; }
+.booking-review-body { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; min-height: 0; padding: 20px; }
 .booking-review-dialog fieldset, .booking-review-dialog label { min-width: 0; }
 .booking-review-dialog label { display: block; }
 .booking-review-dialog input:not([type="checkbox"]), .booking-review-dialog select { display: block; width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
@@ -61,3 +61,60 @@ body {
   .booking-review-body { padding: 16px; }
   .booking-review-footer { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
 }
+
+/* Trip-centered planner: shared mobile-first product layout. */
+.planner-shell { min-height:100dvh; background:#f7f8f4; color:#202e27; }
+.planner-topbar { max-width:1200px; margin:auto; padding:20px 24px; display:flex; justify-content:space-between; align-items:center; gap:12px; border-bottom:1px solid #e2e8df; }
+.planner-brand { font-size:20px; font-weight:650; color:#24483e; }
+.planner-content { max-width:1120px; margin:auto; padding:36px 24px 64px; }
+.planner-page-heading { display:flex; align-items:center; justify-content:space-between; gap:20px; margin-bottom:24px; }
+.planner-page-heading h1 { font-size:clamp(28px,4vw,40px); font-weight:650; line-height:1.2; letter-spacing:-.035em; }
+.planner-eyebrow { font-size:11px; font-weight:650; letter-spacing:.14em; color:#64806d; margin-bottom:8px; }
+.planner-muted { color:#738075; font-size:14px; line-height:1.6; }
+.planner-primary,.planner-secondary,.planner-back { min-height:44px; border-radius:10px; padding:10px 16px; font-size:14px; font-weight:550; }
+.planner-primary { background:#24483e; color:white; }
+.planner-primary:hover { background:#193b31; }
+.planner-secondary { border:1px solid #dbe3d9; background:white; }
+.planner-back { color:#315b43; padding-left:0; }
+.planner-input { display:block; width:100%; min-width:0; max-width:100%; border:1px solid #d7e0d4; border-radius:9px; padding:10px 12px; background:white; font-size:14px; box-sizing:border-box; }
+.planner-filters { display:flex; gap:8px; margin:24px 0; }
+.planner-filter { border-radius:24px; min-height:44px; padding:10px 16px; font-size:14px; color:#68776b; }
+.planner-filter.active { background:#e2ebe2; color:#24483e; font-weight:600; }
+.planner-trip-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr)); gap:20px; }
+.planner-trip-card { text-align:left; border:1px solid #e1e7db; border-radius:18px; overflow:hidden; background:white; max-width:520px; }
+.planner-trip-card:hover { box-shadow:0 8px 28px #24483e0d; }
+.planner-trip-card.next-trip { border-color:#72927e; }
+.planner-trip-cover { background:linear-gradient(125deg,#dce8d8,#eef2e6); min-height:104px; display:flex; justify-content:space-between; align-items:center; padding:20px; }
+.planner-trip-cover>span:first-child { font-size:42px; }
+.planner-status { display:inline-block; border-radius:20px; padding:4px 9px; background:#edf2e9; color:#54705b; font-size:11px; line-height:1.4; font-weight:550; }
+.planner-status.cancelled { color:#a34335; background:#fff0eb; }
+.planner-tabs { display:flex; gap:24px; border-bottom:1px solid #dce4d7; }
+.planner-tabs button { min-height:48px; padding:12px 2px; color:#798277; font-size:14px; border-bottom:2px solid transparent; }
+.planner-tabs button[aria-selected=true] { color:#24483e; border-color:#24483e; font-weight:650; }
+.planner-section-heading { font-size:17px; font-weight:600; margin-bottom:12px; }
+.planner-essentials-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
+.planner-essential { display:flex; flex-direction:column; gap:10px; border-radius:13px; background:white; border:1px solid #e2e7dc; padding:18px; text-align:left; font-size:13px; }
+.planner-essential strong { font-size:15px; font-weight:550; color:#315b43; }
+.planner-note-card { border-radius:14px; background:#eef1e7; padding:20px; }
+.planner-schedule { background:white; border:1px solid #e2e7dc; border-radius:14px; overflow:hidden; }
+.planner-schedule-row { display:grid; grid-template-columns:128px minmax(0,1fr); gap:20px; padding:16px 20px; }
+.planner-schedule-row+.planner-schedule-row { border-top:1px solid #eef0ea; }
+.planner-notice { padding:16px; border-radius:12px; background:#faf2df; color:#7f612a; }
+.planner-booking-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+.planner-booking-card { padding:18px; border:1px solid #e1e6dc; border-radius:14px; background:white; min-width:0; overflow-wrap:anywhere; font-size:14px; }
+.planner-flight-times { display:grid; grid-template-columns:1fr 28px 1fr; align-items:center; gap:12px; font-size:14px; }
+.planner-card-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:12px; border-top:1px solid #edf0e9; padding-top:6px; font-size:12px; color:#315b43; }
+.planner-card-actions button,.planner-card-actions a { display:inline-flex; min-height:44px; align-items:center; padding:8px 4px; }
+.planner-add-menu { position:absolute; right:0; top:52px; z-index:20; width:220px; padding:6px; background:white; box-shadow:0 12px 42px #233d2c26; border:1px solid #e1e7dc; border-radius:14px; }
+.planner-add-menu button { display:block; width:100%; text-align:left; padding:12px; min-height:44px; border-radius:8px; font-size:14px; }
+.planner-add-menu button:hover { background:#edf2e9; }
+.planner-empty { padding:36px 20px; text-align:center; color:#6b796d; border:1px dashed #d5dfd0; border-radius:14px; background:#ffffff80; }
+@media(max-width:700px) { .planner-essentials-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .planner-booking-grid { grid-template-columns:minmax(0,1fr); } }
+@media(max-width:500px) { .planner-topbar { padding:14px 16px; } .planner-content { padding:24px 16px 48px; } .planner-page-heading { align-items:flex-start; flex-wrap:wrap; gap:16px; } .planner-page-heading h1 { font-size:30px; } .planner-essentials-grid { gap:10px; } .planner-essential { padding:14px; } .planner-schedule-row { grid-template-columns:88px minmax(0,1fr); gap:12px; padding:14px; } .planner-tabs { gap:24px; } .planner-trip-card { max-width:none; } }
+
+.planner-email-list { border:1px solid #e1e6dc; border-radius:12px; overflow:hidden; background:white; }
+.planner-email-row { display:flex; gap:14px; padding:14px; min-width:0; overflow-wrap:anywhere; }
+.planner-email-row+.planner-email-row { border-top:1px solid #edf0e8; }
+
+.planner-flight-clock { font-size:1.55rem; font-weight:650; font-variant-numeric:tabular-nums; color:#24483e; margin:4px 0; }
+.planner-booking-card:focus { outline:2px solid #789487; outline-offset:3px; }

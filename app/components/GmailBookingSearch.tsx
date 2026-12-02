@@ -10,6 +10,10 @@ import { airportTimeZone, resolveFlightTime } from '../../lib/flight-times';
 import { isCompleteFlight, isUpcomingImportableFlight } from '../../lib/flight-discovery';
 import GmailBookingReview from './GmailBookingReview';
 import { bookingImportStatus, type PersistedGmailBooking } from '../../lib/gmail-import-status';
+import { accommodationIdentity, activeAccommodation, emptyAccommodation, validateAccommodation, accommodationNights, type AccommodationDraft } from '../../lib/accommodation';
+import { accommodationImportStatus } from '../../lib/accommodation-import';
+import GmailAccommodationReview from './GmailAccommodationReview';
+import { readGmailBookings } from '../../lib/gmail-booking-records';
 import type { ParsingAssessment } from '../../lib/gmail-booking-review';
 
 type FlightBooking = {
@@ -27,6 +31,8 @@ type FlightBooking = {
 
 type GmailMessage = {
   parsingAssessment?: ParsingAssessment;
+  bookingKind?: 'flight' | 'accommodation';
+  accommodationBookings?: AccommodationDraft[];
   classification?: EmailClassification;
   marketing?: boolean;
   id: string;
@@ -40,6 +46,10 @@ type GmailMessage = {
 
 type TripChoice = { id: string; destination: string; dates: string };
 type FlightCandidate = { key: string; message: GmailMessage; flight: FlightBooking };
+
+type AccommodationCandidate = { key: string; message: GmailMessage; accommodation: AccommodationDraft; flight?: never };
+type Candidate = FlightCandidate | AccommodationCandidate;
+const isAccommodation = (message: GmailMessage) => message.bookingKind ? message.bookingKind === 'accommodation' : !message.flightBookings?.length && !!message.accommodationBookings?.length;
 
 type Props = { trips: TripChoice[]; onImported?: () => void };
 
@@ -61,9 +71,11 @@ function bookingKey(message: GmailMessage, flight: FlightBooking) {
 }
 
 export default function GmailBookingSearch({ trips, onImported }: Props) {
+  const [filter, setFilter] = useState<'all' | 'flight' | 'accommodation'>('all');
+  const visibleMessage = (message: GmailMessage) => filter === 'all' || (isAccommodation(message) ? filter === 'accommodation' : filter === 'flight');
   const [diagnosticsAvailable, setDiagnosticsAvailable] = useState(false);
   const [nextPageToken, setNextPageToken] = useState<string | null>(null);
-  const [ignored, setIgnored] = useState<FlightCandidate[]>([]);
+  const [ignored, setIgnored] = useState<Candidate[]>([]);
   const [showIgnored, setShowIgnored] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -95,15 +107,7 @@ export default function GmailBookingSearch({ trips, onImported }: Props) {
   }, [messages]);
 
   async function refreshImportedBookings(userId: string) {
-    const rows: PersistedGmailBooking[] = [];
-    for (let offset = 0; ; offset += 500) {
-      const { data, error } = await supabase.from('bookings')
-        .select('source_item_id,source_url,notes,start_at,end_at,departure_location,arrival_location,provider,trip_id')
-        .eq('user_id', userId).eq('source_type', 'gmail').order('id').range(offset, offset + 499);
-      if (error) throw error;
-      rows.push(...(data ?? []));
-      if ((data?.length ?? 0) < 500) break;
-    }
+    const rows = await readGmailBookings(userId);
     setPersistedBookings(rows);
     setExisting(rows.map(row => row.source_item_id).filter((id): id is string => !!id));
   }
@@ -135,7 +139,7 @@ export default function GmailBookingSearch({ trips, onImported }: Props) {
       setNextPageToken(result.nextPageToken ?? null);
       const { data: ignoredRows, error: ignoredError } = await supabase.from("gmail_ignored_bookings").select("snapshot").eq("user_id", session.user.id);
       if (ignoredError) throw ignoredError;
-      setIgnored((ignoredRows ?? []).map(row => row.snapshot as FlightCandidate));
+      setIgnored((ignoredRows ?? []).map(row => row.snapshot as Candidate));
       setImported([]);
       setExisting([]);
       setSearched(true);
@@ -200,7 +204,7 @@ export default function GmailBookingSearch({ trips, onImported }: Props) {
     }
   }
 
-  async function toggleIgnored(candidate: FlightCandidate, ignore: boolean) {
+  async function toggleIgnored(candidate: Candidate, ignore: boolean) {
     setBusy(true); setError("");
     try {
       const { data: { session } } = await supabase.auth.getSession();
@@ -215,24 +219,49 @@ export default function GmailBookingSearch({ trips, onImported }: Props) {
     finally { setBusy(false); }
   }
 
-  const reviewMessages = messages.filter(message => isBookingEmail(messageClassification(message)) && (!message.flightBookings?.length || message.flightBookings.some(flight => !isCompleteFlight(flight))));
-  const excludedMessages = messages.filter(message => !isBookingEmail(messageClassification(message)));
+  const reviewMessages = messages.filter(message => !isAccommodation(message) && visibleMessage(message) && isBookingEmail(messageClassification(message)) && (!message.flightBookings?.length || message.flightBookings.some(flight => !isCompleteFlight(flight))));
+  const excludedMessages = messages.filter(message => visibleMessage(message) && !isBookingEmail(messageClassification(message)));
+
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const accommodationCandidates: AccommodationCandidate[] = [...new Map(messages.filter(message => isAccommodation(message) && isBookingEmail(messageClassification(message))).map(message => {
+    const value = message.accommodationBookings?.[0] ?? emptyAccommodation();
+    const key = validateAccommodation(value).errors.length ? 'accommodation-message:' + message.id : accommodationIdentity(value);
+    return [key, { key, message, accommodation: value }] as const;
+  })).values()];
+  const accommodationCard = (candidate: AccommodationCandidate) => {
+    const { key, message, accommodation } = candidate;
+    const done = existing.includes(key) || accommodationImportStatus(message, persistedBookings, accommodation).length > 0;
+    return <div key={key} className="rounded-xl border border-gray-200 bg-white p-3 text-sm">
+      <p className="font-semibold">{accommodation.propertyName || message.subject || 'Accommodation confirmation'}</p>
+      <p>{accommodation.provider} {accommodation.city}</p>
+      <p>{accommodation.checkInDate || 'Check-in missing'} — {accommodation.checkOutDate || 'Check-out missing'} {accommodationNights(accommodation.checkInDate, accommodation.checkOutDate) > 0 ? '(' + accommodationNights(accommodation.checkInDate, accommodation.checkOutDate) + ' nights)' : ''}</p>
+      <p>{accommodation.address}</p>{accommodation.totalPrice && <p>Total: {accommodation.totalPrice} {accommodation.currency}</p>}
+      <a href={gmailLink(message)} target="_blank" rel="noopener noreferrer" className="text-blue-700 underline">Original email</a>
+      <button type="button" disabled={busy} onClick={() => toggleIgnored(candidate, !showIgnored)} className="ml-3 underline">{showIgnored ? 'Restore' : 'Ignore'}</button>
+      {(message.accommodationBookings?.length ?? 0) > 1 && <p className="mt-2 text-amber-800">Multiple stays detected. This review covers the first stay; add any other properties individually in the trip.</p>}
+      {!showIgnored && <GmailAccommodationReview messageId={message.id} initial={accommodation} imported={done} blocked={!!message.cancelled || !isBookingEmail(messageClassification(message))} trips={trips} onComplete={reviewedImported} />}
+    </div>;
+  };
+  const hotels = accommodationCandidates.filter(candidate => visibleMessage(candidate.message) && activeAccommodation(candidate.accommodation, today) && !ignored.some(item => item.key === candidate.key));
+  const partialHotels = accommodationCandidates.filter(candidate => visibleMessage(candidate.message) && validateAccommodation(candidate.accommodation).errors.length && !ignored.some(item => item.key === candidate.key));
 
   return (
     <div className="mt-4">
       <button type="button" onClick={() => searchBookings()} disabled={loading}
         className="rounded-lg bg-[#24483e] px-4 py-2 text-sm text-white disabled:opacity-50">
-        {loading ? "Searching…" : "Find upcoming flights"}
+        {loading ? "Searching…" : "Find bookings"}
       </button>
+      <label className="ml-3 inline-block text-sm">Show <select aria-label="Booking type filter" value={filter} onChange={event => setFilter(event.target.value as typeof filter)} className="rounded border bg-white p-2"><option value="all">All bookings</option><option value="flight">Flights</option><option value="accommodation">Accommodation</option></select></label>
       {error && <p role="alert" className="mt-2 text-xs text-red-700">{error}</p>}
       {searched && (
         <div className="mt-3 space-y-3">
           <p className="text-xs text-gray-600">
-            {futureFlights.length} upcoming flight{futureFlights.length === 1 ? "" : "s"} recognized in {messages.length} searched emails. {nextPageToken ? "More emails are available." : "All matching emails searched."}
+            {futureFlights.length} upcoming flight{futureFlights.length === 1 ? "" : "s"} and {accommodationCandidates.filter(candidate => activeAccommodation(candidate.accommodation, today)).length} accommodation stays recognized in {messages.length} searched emails. {nextPageToken ? "More emails are available." : "All matching emails searched."}
           </p>
-          {futureFlights.length === 0 && <p className="text-xs text-gray-500">No upcoming flights recognized. Review unrecognized emails below or continue searching older emails.</p>}
+          {filter !== 'accommodation' && futureFlights.length === 0 && <p className="text-xs text-gray-500">No upcoming flights recognized. Review unrecognized emails below or continue searching older emails.</p>}
           <button type="button" onClick={() => setShowIgnored(!showIgnored)} className="text-xs text-blue-700 underline">{showIgnored ? "Show upcoming" : `View ignored (${ignored.length})`}</button>
-          {(showIgnored ? ignored : futureFlights.filter(candidate => !ignored.some(item => item.key === candidate.key))).map((candidate) => {
+          {(showIgnored ? ignored.filter((item): item is FlightCandidate => !!item.flight) : futureFlights.filter(candidate => !ignored.some(item => item.key === candidate.key))).filter(candidate => visibleMessage(candidate.message)).map((candidate) => {
             const { flight, message, key } = candidate;
             const done = imported.includes(key) || existing.includes(key) || existing.includes(legacyBookingIdentity(message.id, flight));
             return (
@@ -266,9 +295,11 @@ export default function GmailBookingSearch({ trips, onImported }: Props) {
               </div>
             );
           })}
+          {(showIgnored ? ignored.filter((item): item is AccommodationCandidate => 'accommodation' in item).filter(candidate => visibleMessage(candidate.message)) : hotels).map(accommodationCard)}
           {nextPageToken && <button type="button" disabled={loading} onClick={() => searchBookings(nextPageToken)} className="rounded-lg border px-3 py-2 text-xs">{loading ? "Searching..." : "Search older emails"}</button>}
           <details className="text-xs">
-            <summary>Review unrecognized or undated emails ({reviewMessages.length})</summary>
+            <summary>Review unrecognized or undated emails ({reviewMessages.length + partialHotels.length})</summary>
+            {!showIgnored && partialHotels.map(accommodationCard)}
             {reviewMessages.map(message => <div key={message.id} className="mt-3 rounded-lg border border-gray-100 p-2">
               <a href={gmailLink(message)} target="_blank" rel="noopener noreferrer" className="text-blue-700 underline">{message.subject || 'No subject'}</a> — {message.from}{message.cancelled ? ' (cancellation detected)' : ''}{message.marketing ? ' (likely promotion)' : ''}
               <p className="mt-1 text-gray-500">{messageClassification(message).reason}</p>
@@ -285,7 +316,7 @@ export default function GmailBookingSearch({ trips, onImported }: Props) {
               {diagnosticsAvailable && /wizzair\.|aegeanair\./i.test(message.from) && <GmailDiagnosticExport messageId={message.id} />}
             </div>)}
           </details>
-          <p className="text-xs text-gray-500">Times are shown as written in the airline email. Known airport timezones are converted independently for storage; no offset is guessed for unknown airports. Hotel/train recognition is not yet available.</p>
+          <p className="text-xs text-gray-500">Times are shown as written in the airline email. Known airport timezones are converted independently for storage; no offset is guessed for unknown airports. Hotel calendar dates are preserved independently of timezone. Train recognition is not yet available.</p>
         </div>
       )}
     </div>

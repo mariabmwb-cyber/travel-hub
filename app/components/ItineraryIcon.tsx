@@ -1,0 +1,3 @@
+export default function ItineraryIcon({ type }: { type?: 'flight' | 'hotel' | 'ground' | 'activity' }) {
+  return <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-[#315b43]" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{type === 'flight' ? <path d="m3 13 7 1 4 7 2-1-2-7 6-4c3-2 2-4-1-3l-7 3-6-4-2 1 4 6-5 1Z" /> : type === 'hotel' ? <><path d="M3 19V6m18 13v-8H3m3 0V7h5v4m-8 5h18" /></> : type === 'ground' ? <><rect x="5" y="3" width="14" height="16" rx="3" /><path d="M5 11h14M9 19l-2 3m8-3 2 3M9 15h.1m5.9 0h.1" /></> : <><path d="M4 5h16v5a2 2 0 0 0 0 4v5H4v-5a2 2 0 0 0 0-4V5Z" /><path d="M13 5v3m0 3v2m0 3v3" /></>}</svg>;
+}
